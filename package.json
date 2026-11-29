@@ -1,0 +1,16 @@
+{
+  "name": "sinetstream-nodejs",
+  "version": "0.1.0",
+  "description": "SINETStream for Node.js",
+  "type": "commonjs",
+  "exports": "./src/index.js",
+  "files": [
+    "src/"
+  ],
+  "engines": {
+    "node": "^22.0.0 || ^24.0.0 || ^26.0.0"
+  },
+  "scripts": {
+    "test": "node --test"
+  }
+}

@@ -94,18 +94,21 @@ npm run test:interop
 
 試験は Node.js が公式 Python 版のパケットの時刻とペイロード全体を読み取れることを確認する。逆方向は Node.js が生成したパケットを公式 Python 版で読み取り、時刻とペイロードに加えてパケット全体も基準データと照合する。PR の CI では Python の基準データを再生成して照合した後、Node.js 24 で双方向試験を実行する。
 
-## MQTT Writer から公式 Python Reader への試験
+## MQTT の双方向試験
 
-PR の CI と同じ手順で試験する。Python MQTT プラグインはコアと同じ参照コミットに固定している。試験はループバック上の空きポートで Aedes を起動し、公式 Python `MessageReader` の購読が登録されてから `MessageWriter` が7件の基準データを QoS 1 で送信する。受信したトピック、マイクロ秒の時刻、ペイロードの全バイトを照合し、終了時に Writer、Reader プロセス、ブローカーを閉じる。
+Python 3.12 と Node.js 24 を使うと、PR の CI と同じ環境で実行できる。Python MQTT プラグインはコアと同じ参照コミットに固定している。各方向の試験はループバック上の空きポートで個別に Aedes を起動する。テストは終了時にクライアント、ブローカー、Python 子プロセスの終了を待ち、タイムアウト時も後始末を行う。
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
 python3 -m pip install -r test/interop/requirements-mqtt.txt
 npm ci
-npm run test:interop:mqtt-writer
+npm run test:interop:mqtt
 ```
 
-## 公式 Python Writer から MQTT Reader への試験
+両方向とも QoS 1 で送信し、トピック、epoch マイクロ秒の時刻、ペイロードの全バイトを基準データと照合する。
 
-同じ Python 環境で `npm run test:interop:mqtt-reader` を実行する。Aedes 上で独立した2つの Node.js `MessageReader` が先頭6件を受信し、片方を閉じた後は残る Reader が最後の1件を受信する。公式 Python `MessageWriter` が QoS 1 で送信したトピック、時刻、ペイロードの全バイトを照合する。時刻は Python の `Decimal` でマイクロ秒から秒に変換する。PR の CI でも実行する。
+- `npm run test:interop:mqtt-writer` は公式 Python `MessageReader` の購読を待ち、Node.js `MessageWriter` が送る7件を照合する。
+- `npm run test:interop:mqtt-reader` は公式 Python `MessageWriter` が送る先頭6件を独立した2つの Node.js `MessageReader` で照合する。片方を閉じた後は、残る Reader で最後の1件を照合する。Python 側では `Decimal` でマイクロ秒を秒に変換する。
+
+README の最小送受信例は `npm test` で検証する。試験は隔離した Aedes に対して実際のサンプルを実行し、受信結果の JSON を照合する。[最小送受信例](../README.md#mqtt-の最小送受信例)

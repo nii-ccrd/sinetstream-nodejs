@@ -40,5 +40,4 @@ jobs:
       - run: python3 scripts/v3-fixtures.py check
       - run: npm ci
       - run: npm run test:interop
-      - run: npm run test:interop:mqtt-writer
-      - run: npm run test:interop:mqtt-reader
+      - run: npm run test:interop:mqtt

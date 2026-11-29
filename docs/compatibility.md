@@ -112,3 +112,5 @@ npm run test:interop:mqtt
 - `npm run test:interop:mqtt-reader` は公式 Python `MessageWriter` が送る先頭6件を独立した2つの Node.js `MessageReader` で照合する。片方を閉じた後は、残る Reader で最後の1件を照合する。Python 側では `Decimal` でマイクロ秒を秒に変換する。
 
 README の最小送受信例は `npm test` で検証する。試験は隔離した Aedes に対して実際のサンプルを実行し、受信結果の JSON を照合する。[最小送受信例](../README.md#mqtt-の最小送受信例)
+
+公式 MicroPython Writer の実出力、ホストでの新旧混在・片系停止の確認結果、Optimist と M5Stack での試験手順は受け入れ試験の記録を参照する。[MicroPython Writer と Optimist の受け入れ試験](micropython-acceptance.md)

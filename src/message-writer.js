@@ -1,15 +1,8 @@
-const { domainToASCII } = require('node:url');
 const mqtt = require('mqtt');
+const { createMqttOptions, endMqttClient, isMqttString } = require('./mqtt-connection.js');
 const { encode } = require('./v3-codec.js');
 
-const MQTT_FIELD_LIMIT = 65_535;
 const MQTT_REMAINING_LENGTH_LIMIT = 268_435_455;
-const TIMER_LIMIT = 2_147_483_647;
-
-function isMqttString(value) {
-  return typeof value === 'string' && value.isWellFormed() &&
-    !value.includes('\0') && Buffer.byteLength(value) <= MQTT_FIELD_LIMIT;
-}
 
 class MessageWriter {
   #topic;
@@ -25,56 +18,14 @@ class MessageWriter {
   #pending = new Set();
 
   constructor({ brokerUrl, topic, username, password, tls, qos = 1, timeoutMs = 10_000 } = {}) {
-    if (typeof brokerUrl !== 'string') {
-      throw new TypeError('brokerUrl must be an MQTT URL');
-    }
-    const endpoint = new URL(brokerUrl);
-    const hostname = domainToASCII(endpoint.hostname);
-    if (!['mqtt:', 'mqtts:'].includes(endpoint.protocol) || !hostname || endpoint.port === '0' ||
-        endpoint.username || endpoint.password || endpoint.search || endpoint.hash ||
-        (endpoint.pathname && endpoint.pathname !== '/')) {
-      throw new TypeError('brokerUrl must specify an mqtt:// or mqtts:// host and optional port');
-    }
+    this.#mqttOptions = createMqttOptions({ brokerUrl, username, password, tls, qos, timeoutMs });
     if (!isMqttString(topic) || !topic || /[+#]/.test(topic)) {
       throw new TypeError('topic must be a nonempty MQTT topic name without wildcards');
-    }
-    if (username !== undefined && !isMqttString(username)) {
-      throw new TypeError('username must be a valid MQTT string');
-    }
-    if (password !== undefined && (username === undefined ||
-        (typeof password !== 'string' && !Buffer.isBuffer(password)) || Buffer.byteLength(password) > MQTT_FIELD_LIMIT)) {
-      throw new TypeError('password requires a username and must be a string or Buffer of at most 65535 bytes');
-    }
-    if (tls !== undefined && (endpoint.protocol !== 'mqtts:' || !tls || typeof tls !== 'object' || Array.isArray(tls))) {
-      throw new TypeError('tls options require an mqtts:// broker URL');
-    }
-    if (![0, 1, 2].includes(qos)) {
-      throw new RangeError('qos must be 0, 1, or 2');
-    }
-    if (!Number.isInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > TIMER_LIMIT) {
-      throw new RangeError('timeoutMs must be a positive integer of at most 2147483647');
     }
 
     this.#topic = topic;
     this.#qos = qos;
     this.#timeoutMs = timeoutMs;
-    this.#mqttOptions = {
-      protocol: endpoint.protocol.slice(0, -1),
-      host: hostname.startsWith('[') ? hostname.slice(1, -1) : hostname,
-      port: endpoint.port ? Number(endpoint.port) : undefined,
-      username,
-      password,
-      ca: tls?.ca,
-      cert: tls?.cert,
-      key: tls?.key,
-      rejectUnauthorized: true,
-      protocolVersion: 4,
-      clean: true,
-      manualConnect: true,
-      connectTimeout: timeoutMs,
-      reconnectPeriod: 0,
-      queueQoSZero: false,
-    };
   }
 
   connect() {
@@ -145,7 +96,9 @@ class MessageWriter {
   #stop(reason, force) {
     if (!this.#closing) {
       this.#stopReason = reason;
-      this.#closing = Promise.resolve().then(() => this.#end(force));
+      const client = this.#client;
+      this.#client = undefined;
+      this.#closing = Promise.resolve().then(() => endMqttClient(client, force, this.#timeoutMs));
       // Transport events can start cleanup before the caller awaits close().
       this.#closing.catch(() => {});
       for (const finish of this.#pending) {
@@ -153,25 +106,6 @@ class MessageWriter {
       }
     }
     return this.#closing;
-  }
-
-  async #end(force) {
-    const client = this.#client;
-    this.#client = undefined;
-    if (!client?.stream) {
-      return;
-    }
-    if (force || !client.connected) {
-      await client.endAsync(true);
-      return;
-    }
-
-    const timer = setTimeout(() => client.stream.destroy(), this.#timeoutMs);
-    try {
-      await client.endAsync();
-    } finally {
-      clearTimeout(timer);
-    }
   }
 }
 

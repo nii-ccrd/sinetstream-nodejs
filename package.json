@@ -13,7 +13,8 @@
   "scripts": {
     "test": "node --test",
     "test:interop": "node scripts/verify-v3-interop.cjs",
-    "test:interop:mqtt-writer": "node scripts/verify-mqtt-writer.cjs"
+    "test:interop:mqtt-writer": "node scripts/verify-mqtt-writer.cjs",
+    "test:interop:mqtt-reader": "node scripts/verify-mqtt-reader.cjs"
   },
   "dependencies": {
     "mqtt": "^5.16.1"

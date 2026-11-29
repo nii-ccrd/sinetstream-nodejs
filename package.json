@@ -11,6 +11,7 @@
     "node": "^22.0.0 || ^24.0.0 || ^26.0.0"
   },
   "scripts": {
-    "test": "node --test"
+    "test": "node --test",
+    "test:interop": "node scripts/verify-v3-interop.cjs"
   }
 }

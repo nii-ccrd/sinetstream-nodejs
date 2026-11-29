@@ -19,7 +19,7 @@ npm test
 npm install /path/to/sinetstream-nodejs-0.1.0.tgz
 ```
 
-CommonJS から v3 コーデックと MQTT の `MessageWriter` を使えます。コーデックは圧縮なし・ペイロード暗号化なしのパケットを扱います。Node.js の `MessageReader` は今後の実装予定です。
+CommonJS から v3 コーデックと MQTT の `MessageReader`・`MessageWriter` を使えます。コーデックは圧縮なし・ペイロード暗号化なしのパケットを扱います。
 
 ```js
 const { encode, decode } = require('sinetstream-nodejs');
@@ -54,6 +54,36 @@ send().catch(console.error);
 ```
 
 TLS の設定、QoS ごとの送信成功の意味、Promise の挙動は互換仕様に記載しています。[MQTT Writer](docs/compatibility.md#mqtt-writer)
+
+## MQTT での受信
+
+```js
+const { MessageReader } = require('sinetstream-nodejs');
+
+async function receive() {
+  const reader = new MessageReader({
+    brokerUrl: 'mqtts://broker.example.invalid:8883',
+    topics: 'example/measurements',
+    username: 'reader',
+    password: process.env.MQTT_PASSWORD,
+  });
+  reader.on('messageError', ({ topic, error }) => console.error(topic, error.code));
+
+  try {
+    await reader.connect();
+    const message = await reader.read();
+    if (message) {
+      console.log(message.topic, message.timestampUs, message.payload);
+    }
+  } finally {
+    await reader.close();
+  }
+}
+
+receive().catch(console.error);
+```
+
+再接続、受信キュー、エラー通知の挙動は互換仕様に記載しています。[MQTT Reader](docs/compatibility.md#mqtt-reader)
 
 ## 初版の計画
 

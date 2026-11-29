@@ -22,6 +22,26 @@
 
 引数の型が異なる場合は `TypeError`、エンコードする時刻が符号付き64ビット範囲を外れる場合は `RangeError` を投げる。
 
+## MQTT Writer
+
+`new MessageWriter({ brokerUrl, topic, username, password, tls, qos, timeoutMs })` は外部ブローカーに MQTT 3.1.1 で接続する。`brokerUrl` は `mqtt://` または `mqtts://` のホストと任意のポートを指定する。`topic` はワイルドカードを含まない一つの送信先。無認証の接続では `username` と `password` を省略できる。`mqtts://` はサーバー証明書を検証し、必要に応じて `tls.ca` に信頼する CA、`tls.cert` と `tls.key` にクライアント証明書と秘密鍵の PEM データを指定できる。
+
+| メソッド | Promise の挙動 |
+|---|---|
+| `connect()` | ブローカーが接続を承認すると履行する。同時に呼ぶと同じ Promise を返す。接続拒否、TLS エラー、切断、タイムアウト、接続中の `close()` で拒否する。 |
+| `publish(payload, timestampUs)` | 接続の確立後に `Buffer` と epoch マイクロ秒の `bigint` を受け取り、v3 パケットを送信する。引数の不正、通信エラー、切断、タイムアウト、送信完了前の `close()` で拒否する。 |
+| `close()` | 未送信や応答待ちの操作がある場合はそれらを拒否して接続を閉じる。操作がなければ MQTT の DISCONNECT を送り、トランスポートの終了を待つ。複数回呼ぶと同じ Promise を返し、後始末に失敗した場合は拒否する。 |
+
+`timeoutMs` の既定値は 10,000 ミリ秒で、接続、各送信、通常の切断に適用する。切断やタイムアウト後に送信を再開する場合は、新しい Writer を作成する。再接続と再送は呼び出し側が管理する。接続を失った場合は、ブローカーがパケットを受け取っている可能性がある。
+
+| `qos` | `publish()` が履行する時点 |
+|---|---|
+| `0` | クライアントがパケットをローカルの送信ストリームに書き出した時点 |
+| `1`（既定値） | ブローカーから `PUBACK` を受け取った時点 |
+| `2` | ブローカーとの交換が `PUBCOMP` で完了した時点 |
+
+購読者の受信や処理の完了は、アプリケーション側で別途確認する。
+
 ## 合格条件
 
 | 方向 | 照合項目 |
@@ -59,3 +79,15 @@ npm run test:interop
 ```
 
 試験は Node.js が公式 Python 版のパケットの時刻とペイロード全体を読み取れることを確認する。逆方向は Node.js が生成したパケットを公式 Python 版で読み取り、時刻とペイロードに加えてパケット全体も基準データと照合する。PR の CI では Python の基準データを再生成して照合した後、Node.js 24 で双方向試験を実行する。
+
+## MQTT Writer から公式 Python Reader への試験
+
+PR の CI と同じ手順で試験する。Python MQTT プラグインはコアと同じ参照コミットに固定している。試験はループバック上の空きポートで Aedes を起動し、公式 Python `MessageReader` の購読が登録されてから `MessageWriter` が7件の基準データを QoS 1 で送信する。受信したトピック、マイクロ秒の時刻、ペイロードの全バイトを照合し、終了時に Writer、Reader プロセス、ブローカーを閉じる。
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python3 -m pip install -r test/interop/requirements-mqtt.txt
+npm ci
+npm run test:interop:mqtt-writer
+```

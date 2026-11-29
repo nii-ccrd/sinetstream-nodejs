@@ -12,6 +12,13 @@
   },
   "scripts": {
     "test": "node --test",
-    "test:interop": "node scripts/verify-v3-interop.cjs"
+    "test:interop": "node scripts/verify-v3-interop.cjs",
+    "test:interop:mqtt-writer": "node scripts/verify-mqtt-writer.cjs"
+  },
+  "dependencies": {
+    "mqtt": "^5.16.1"
+  },
+  "devDependencies": {
+    "aedes": "^1.2.0"
   }
 }

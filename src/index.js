@@ -1,1 +1,4 @@
-module.exports = require('./v3-codec.js');
+const codec = require('./v3-codec.js');
+const { MessageWriter } = require('./message-writer.js');
+
+module.exports = { ...codec, MessageWriter };

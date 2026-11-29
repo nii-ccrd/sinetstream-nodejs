@@ -1,0 +1,13 @@
+# Official Python reference and its runtime dependencies.
+sinetstream @ git+https://github.com/nii-gakunin-cloud/sinetstream.git@11649b25224a5c520780762936f2cff496a57ec9#subdirectory=python
+avro-python3==1.10.2
+certifi==2026.11.20
+charset-normalizer==3.5.3
+idna==3.20
+promise==2.3
+pycryptodomex==3.24.2
+PyYAML==6.0.4
+requests==2.34.2
+six==1.17.0
+urllib3==2.8.0
+zstandard==0.25.0

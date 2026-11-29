@@ -11,6 +11,8 @@ npm ci
 npm test
 ```
 
+公式 Python 版との MQTT 双方向試験は `npm run test:interop:mqtt` で実行します。Python 依存の準備手順は互換仕様に記載しています。[MQTT の双方向試験](docs/compatibility.md#mqtt-の双方向試験)
+
 ## Optimist からの読み込み
 
 このリポジトリのルートで `npm pack` を実行し、生成された `sinetstream-nodejs-0.1.0.tgz` を Optimist の利用先パッケージ（`broker/` または `subscriber/`）からインストールします。パスは tarball の保存先に置き換えてください。
@@ -26,6 +28,24 @@ const { encode, decode } = require('sinetstream-nodejs');
 
 const wire = encode(Buffer.from([0x41, 0x00, 0xff]), 1_700_000_000_123_456n);
 const { payload, timestampUs } = decode(wire);
+```
+
+## MQTT の最小送受信例
+
+リポジトリのルートで `npm ci` を実行した後、隔離したローカルの Aedes 上で送受信例を試せます。PR の CI でも `npm test` が同じ例を実行します。
+
+```bash
+node --test test/mqtt-example.test.cjs
+```
+
+稼働中のテスト用ブローカーに接続する場合は、ブローカー URL を引数に指定します。Reader の購読を確立してから Writer が1件を送信し、受信したトピック、時刻、ペイロードを JSON で表示します。[サンプルコード](examples/mqtt.cjs)
+
+```bash
+node examples/mqtt.cjs mqtt://127.0.0.1:1883
+```
+
+```json
+{"topic":"example/measurements","timestampUs":"1700000000123456","payloadHex":"4100ff"}
 ```
 
 ## MQTT での送信

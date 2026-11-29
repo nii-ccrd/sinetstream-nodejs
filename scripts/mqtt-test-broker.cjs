@@ -1,5 +1,6 @@
 const { once } = require('node:events');
 const { createServer } = require('node:net');
+const { promisify } = require('node:util');
 
 async function startTestBroker(options) {
   const { Aedes } = await import('aedes');
@@ -13,12 +14,14 @@ async function startTestBroker(options) {
 
   let closing;
   function close() {
-    closing ??= Promise.all([
-      new Promise(resolve => server.close(resolve)),
-      new Promise(resolve => broker.close(resolve)),
-    ]);
-    for (const socket of sockets) {
-      socket.destroy();
+    if (!closing) {
+      closing = Promise.all([
+        server.listening && promisify(server.close).call(server),
+        promisify(broker.close).call(broker),
+      ]);
+      for (const socket of sockets) {
+        socket.destroy();
+      }
     }
     return closing;
   }

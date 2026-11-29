@@ -19,10 +19,13 @@ npm test
 npm install /path/to/sinetstream-nodejs-0.1.0.tgz
 ```
 
-CommonJS のコードからパッケージ名で読み込めます。現時点で確認できるのは読み込みまでです。Reader / Writer と v3 コーデックは今後の実装予定です。
+CommonJS から v3 コーデックを使えます。コーデックは圧縮なし・ペイロード暗号化なしのパケットを扱います。MQTT の Reader / Writer は今後の実装予定です。
 
 ```js
-const sinetstream = require('sinetstream-nodejs');
+const { encode, decode } = require('sinetstream-nodejs');
+
+const wire = encode(Buffer.from([0x41, 0x00, 0xff]), 1_700_000_000_123_456n);
+const { payload, timestampUs } = decode(wire);
 ```
 
 ## 初版の計画

@@ -9,6 +9,7 @@ class MessageWriter {
   #qos;
   #timeoutMs;
   #mqttOptions;
+  #userDataOnly;
 
   #client;
   #connecting;
@@ -17,15 +18,21 @@ class MessageWriter {
   #stopReason;
   #pending = new Set();
 
-  constructor({ brokerUrl, topic, username, password, tls, qos = 1, timeoutMs = 10_000 } = {}) {
-    this.#mqttOptions = createMqttOptions({ brokerUrl, username, password, tls, qos, timeoutMs });
+  constructor({
+    brokerUrl, topic, clientId, username, password, tls, qos = 1, timeoutMs = 10_000, userDataOnly = false,
+  } = {}) {
+    this.#mqttOptions = createMqttOptions({ brokerUrl, clientId, username, password, tls, qos, timeoutMs });
     if (!isMqttString(topic) || !topic || /[+#]/.test(topic)) {
       throw new TypeError('topic must be a nonempty MQTT topic name without wildcards');
+    }
+    if (typeof userDataOnly !== 'boolean') {
+      throw new TypeError('userDataOnly must be a boolean');
     }
 
     this.#topic = topic;
     this.#qos = qos;
     this.#timeoutMs = timeoutMs;
+    this.#userDataOnly = userDataOnly;
   }
 
   connect() {
@@ -54,14 +61,18 @@ class MessageWriter {
       throw new Error('Call and await connect() before publishing');
     }
 
-    const wire = encode(payload, timestampUs);
+    if (this.#userDataOnly && !Buffer.isBuffer(payload)) {
+      throw new TypeError('payload must be a Buffer');
+    }
+    const wire = this.#userDataOnly ? payload : encode(payload, timestampUs);
     const packetIdSize = this.#qos === 0 ? 0 : 2;
     const remainingLength = 2 + Buffer.byteLength(this.#topic) + packetIdSize + wire.length;
     if (remainingLength > MQTT_REMAINING_LENGTH_LIMIT) {
-      throw new RangeError('v3 message exceeds the MQTT packet size limit');
+      throw new RangeError('message exceeds the MQTT packet size limit');
     }
+    const packet = this.#userDataOnly ? Buffer.from(wire) : wire;
     return this.#run(finish => {
-      this.#client.publish(this.#topic, wire, { qos: this.#qos }, finish);
+      this.#client.publish(this.#topic, packet, { qos: this.#qos }, finish);
     }, 'MQTT publish timed out');
   }
 

@@ -19,6 +19,7 @@ class MessageReader extends EventEmitter {
   #timeoutMs;
   #queueCapacity;
   #maxQueueBytes;
+  #userDataOnly;
   #mqttOptions;
 
   #client;
@@ -34,7 +35,7 @@ class MessageReader extends EventEmitter {
   #waiting = [];
 
   constructor({
-    brokerUrl, topics, username, password, tls, qos = 1, timeoutMs = 10_000,
+    brokerUrl, topics, clientId, username, password, tls, qos = 1, timeoutMs = 10_000, userDataOnly = false,
     reconnectPeriodMs = 1_000, queueCapacity = 256, maxQueueBytes = 16 * 1024 * 1024,
   } = {}) {
     super();
@@ -49,9 +50,12 @@ class MessageReader extends EventEmitter {
     if (!Number.isSafeInteger(maxQueueBytes) || maxQueueBytes <= 0) {
       throw new RangeError('maxQueueBytes must be a positive safe integer');
     }
+    if (typeof userDataOnly !== 'boolean') {
+      throw new TypeError('userDataOnly must be a boolean');
+    }
 
     this.#mqttOptions = {
-      ...createMqttOptions({ brokerUrl, username, password, tls, qos, timeoutMs }),
+      ...createMqttOptions({ brokerUrl, clientId, username, password, tls, qos, timeoutMs }),
       reconnectPeriod: reconnectPeriodMs,
       reconnectOnConnackError: true,
       resubscribe: false,
@@ -61,6 +65,7 @@ class MessageReader extends EventEmitter {
     this.#timeoutMs = timeoutMs;
     this.#queueCapacity = queueCapacity;
     this.#maxQueueBytes = maxQueueBytes;
+    this.#userDataOnly = userDataOnly;
   }
 
   connect() {
@@ -165,7 +170,7 @@ class MessageReader extends EventEmitter {
     }
     let decoded;
     try {
-      decoded = decode(wire);
+      decoded = this.#userDataOnly ? { payload: Buffer.from(wire), timestampUs: null } : decode(wire);
     } catch (error) {
       this.emit('messageError', { topic, error });
       return;

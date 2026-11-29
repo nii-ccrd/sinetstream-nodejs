@@ -5,10 +5,11 @@ from sinetstream import AT_LEAST_ONCE, BYTE_ARRAY, MessageReader
 
 
 def main():
-    parser = argparse.ArgumentParser(description='Receive v3 packets with the official MQTT MessageReader')
+    parser = argparse.ArgumentParser(description='Receive packets with the official MQTT MessageReader')
     parser.add_argument('broker')
     parser.add_argument('topic')
     parser.add_argument('count', type=int)
+    parser.add_argument('--user-data-only', action='store_true')
     args = parser.parse_args()
 
     with MessageReader(
@@ -20,6 +21,7 @@ def main():
         consistency=AT_LEAST_ONCE,
         value_type=BYTE_ARRAY,
         message_format=3,
+        user_data_only=args.user_data_only,
         receive_timeout_ms=5000,
     ) as reader:
         messages = iter(reader)

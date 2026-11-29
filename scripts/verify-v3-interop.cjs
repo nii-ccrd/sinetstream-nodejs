@@ -3,9 +3,8 @@ const { spawnSync } = require('node:child_process');
 const { join, resolve } = require('node:path');
 const vectors = require('../test/fixtures/v3-python.json');
 
-const adapterPath = process.argv[2];
-assert.ok(adapterPath, 'Usage: npm run test:interop -- <codec module path>');
-const { encode, decode } = require(resolve(adapterPath));
+const codecPath = process.argv[2];
+const { encode, decode } = codecPath ? require(resolve(codecPath)) : require('sinetstream-nodejs');
 
 const frames = {};
 for (const { id, timestampUs, payloadHex, wireHex } of vectors) {

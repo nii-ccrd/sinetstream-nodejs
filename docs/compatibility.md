@@ -9,6 +9,19 @@
 
 圧縮なし、ペイロード暗号化なしの v3 を対象とする。外側は4バイトのマーカー DF 03 00 00 と2バイトのビッグエンディアン鍵バージョン 00 00。続いて Avro single-object マーカー C3 01、固定スキーマ指紋の8バイト 1F 9C 0C 91 EB 33 66 4F、その後に Avro long の tstamp と Avro bytes の msg を順に格納する。tstamp は epoch マイクロ秒で、Avro の long のバイナリ符号化を使う。msg の内容はアプリケーションが決める。圧縮の有無は送受信側で合わせる。
 
+## コーデック API とエラー
+
+`encode(payload, timestampUs)` は `Buffer` と符号付き64ビット範囲の `bigint` を受け取り、v3 パケットを `Buffer` で返す。`decode(wire)` はパケットの `Buffer` を受け取り、`{ payload, timestampUs }` を返す。返す `Buffer` は入力から独立している。
+
+受信パケットを処理できない場合、`decode` は `V3DecodeError` を投げる。`code` で次のように区別する。
+
+| `code` | 条件 |
+|---|---|
+| `ERR_SINETSTREAM_INVALID_MESSAGE` | 切り詰め、マーカーや指紋の不一致、64ビットを超える Avro long、負のペイロード長、宣言長と残りバイト数の不一致（余分な末尾バイトを含む） |
+| `ERR_SINETSTREAM_UNSUPPORTED_FORMAT` | v3 の外側ヘッダーがなく Avro マーカーから始まる形式、認識できるマーカーでバージョンが v3 以外、非ゼロの鍵バージョン |
+
+引数の型が異なる場合は `TypeError`、エンコードする時刻が符号付き64ビット範囲を外れる場合は `RangeError` を投げる。
+
 ## 合格条件
 
 | 方向 | 照合項目 |
@@ -38,10 +51,11 @@ PR の CI は `check` を実行し、再生成した JSON がコミット済み�
 
 ## Node.js コーデックの双方向試験
 
-同じ Python 環境を使い、CommonJS から読み込めるコーデックモジュールのパスを指定する。モジュールは `encode(payload, timestampUs)` と `decode(wire)` を公開する。時刻は `bigint`、ペイロードとパケットは `Buffer` で、`decode` の戻り値は `{ payload, timestampUs }` とする。
+同じ Python 環境を使い、リポジトリのルートで以下を実行する。標準ではパッケージ名 `sinetstream-nodejs` から `encode` と `decode` を読み込む。同じ API を持つ別の CommonJS モジュールを試す場合は `--` に続けてファイルパスを指定できる。
 
 ```bash
-npm run test:interop -- ./path/to/codec.cjs
+npm ci
+npm run test:interop
 ```
 
-試験は Node.js が公式 Python 版のパケットの時刻と全バイトを読み取れることを確認する。逆方向は Node.js が生成したパケットを公式 Python 版で読み取り、時刻とペイロードに加えてパケット全体も基準データと照合する。コーデック実装時に、CI の Python ジョブに Node.js のセットアップとこのコマンドを追加する。[Issue #4](https://github.com/nii-ccrd/sinetstream-nodejs/issues/4)
+試験は Node.js が公式 Python 版のパケットの時刻とペイロード全体を読み取れることを確認する。逆方向は Node.js が生成したパケットを公式 Python 版で読み取り、時刻とペイロードに加えてパケット全体も基準データと照合する。PR の CI では Python の基準データを再生成して照合した後、Node.js 24 で双方向試験を実行する。

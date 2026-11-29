@@ -24,12 +24,12 @@
 
 ## MQTT Writer
 
-`new MessageWriter({ brokerUrl, topic, username, password, tls, qos, timeoutMs })` は外部ブローカーに MQTT 3.1.1 で接続する。`brokerUrl` は `mqtt://` または `mqtts://` のホストと任意のポートを指定する。`topic` はワイルドカードを含まない一つの送信先。無認証の接続では `username` と `password` を省略できる。`mqtts://` はサーバー証明書を検証し、必要に応じて `tls.ca` に信頼する CA、`tls.cert` と `tls.key` にクライアント証明書と秘密鍵の PEM データを指定できる。
+`new MessageWriter({ brokerUrl, topic, clientId, username, password, tls, qos, timeoutMs, userDataOnly })` は外部ブローカーに MQTT 3.1.1 で接続する。`brokerUrl` は `mqtt://` または `mqtts://` のホストと任意のポートを指定する。`topic` はワイルドカードを含まない一つの送信先。無認証の接続では `username` と `password` を省略できる。`mqtts://` はサーバー証明書を検証し、必要に応じて `tls.ca` に信頼する CA、`tls.cert` と `tls.key` にクライアント証明書と秘密鍵の PEM データを指定できる。
 
 | メソッド | Promise の挙動 |
 |---|---|
 | `connect()` | ブローカーが接続を承認すると履行する。同時に呼ぶと同じ Promise を返す。接続拒否、TLS エラー、切断、タイムアウト、接続中の `close()` で拒否する。 |
-| `publish(payload, timestampUs)` | 接続の確立後に `Buffer` と epoch マイクロ秒の `bigint` を受け取り、v3 パケットを送信する。引数の不正、通信エラー、切断、タイムアウト、送信完了前の `close()` で拒否する。 |
+| `publish(payload, timestampUs)` | 接続の確立後に `Buffer` を送信する。既定の v3 モードでは epoch マイクロ秒の `bigint` を第2引数に指定する。引数の不正、通信エラー、切断、タイムアウト、送信完了前の `close()` で拒否する。 |
 | `close()` | 未送信や応答待ちの操作がある場合はそれらを拒否して接続を閉じる。操作がなければ MQTT の DISCONNECT を送り、トランスポートの終了を待つ。複数回呼ぶと同じ Promise を返し、後始末に失敗した場合は拒否する。 |
 
 `timeoutMs` の既定値は 10,000 ミリ秒で、接続、各送信、通常の切断に適用する。切断やタイムアウト後に送信を再開する場合は、新しい Writer を作成する。再接続と再送は呼び出し側が管理する。接続を失った場合は、ブローカーがパケットを受け取っている可能性がある。
@@ -44,17 +44,32 @@
 
 ## MQTT Reader
 
-`new MessageReader({ brokerUrl, topics, username, password, tls, qos, timeoutMs, reconnectPeriodMs, queueCapacity, maxQueueBytes })` は MQTT 3.1.1 の購読を行う。接続先と認証・TLS の設定は Writer と共通。`topics` は1つのトピックフィルターまたはその配列で、`+` と `#` を使用できる。購読で要求する `qos` は 0・1・2 で、既定値は 1。
+`new MessageReader({ brokerUrl, topics, clientId, username, password, tls, qos, timeoutMs, reconnectPeriodMs, queueCapacity, maxQueueBytes, userDataOnly })` は MQTT 3.1.1 の購読を行う。接続先と認証・TLS の設定は Writer と共通。`topics` は1つのトピックフィルターまたはその配列で、`+` と `#` を使用できる。購読で要求する `qos` は 0・1・2 で、既定値は 1。
 
 | メソッド | Promise の挙動 |
 |---|---|
 | `connect()` | 初回の接続と全フィルターの購読確認（SUBACK）が完了すると履行する。初回の接続拒否、購読拒否、切断、タイムアウト、接続中の `close()` で拒否する。初回の Promise をインスタンス内で共有する。 |
-| `read()` | 初回の `connect()` が完了した後、`{ topic, timestampUs, payload }` を受信順に返す。`topic` は受信したトピック名、`timestampUs` は epoch マイクロ秒の `bigint`、`payload` は `Buffer`。正常終了時は待機中および後続の読み取りに `null` を返し、購読拒否で終了した場合はエラーで拒否する。 |
+| `read()` | 初回の `connect()` が完了した後、`{ topic, timestampUs, payload }` を受信順に返す。`topic` は受信したトピック名、`payload` は `Buffer`。`timestampUs` は v3 では epoch マイクロ秒の `bigint`、生データでは `null`。正常終了時は待機中および後続の読み取りに `null` を返し、購読拒否で終了した場合はエラーで拒否する。 |
 | `close()` | 未読メッセージを破棄し、待機中の読み取りと再接続を終了する。複数回呼ぶと同じ終了 Promise を返す。 |
 
 初回の購読以降に切断した場合は、`reconnectPeriodMs`（既定値 1,000 ミリ秒）の間隔で接続を試み、新しいセッションで全フィルターを再購読する。切断中もキューの内容を読める。キューが空の場合の `read()` は受信まで待機する。クリーンセッションのため、切断中に配信されたメッセージは欠落し得る。再購読をブローカーが拒否した場合は Reader を終了し、読み取りを拒否する。`timeoutMs` の既定値は 10,000 ミリ秒で、初回接続と購読の合計、再接続時の各接続・購読、通常の切断に適用する。
 
 受信キューの上限は `queueCapacity`（既定値 256 件）と `maxQueueBytes`（既定値 16 MiB、ペイロードの合計）。待機中の読み取りがあれば直接渡し、それ以外で上限を超える場合は新着メッセージを破棄する。このとき `messageError` イベントで `{ topic, error }` を通知し、`error.code` は `ERR_SINETSTREAM_QUEUE_FULL` になる。破損・未対応パケットも破棄し、同じイベントで `V3DecodeError` を通知する。どちらの場合も購読と既存キューの受信順は維持する。
+
+## 生ペイロード互換モード
+
+`MessageWriter` と `MessageReader` のコンストラクターに `userDataOnly: true` を指定すると、公式 Python 版の `user_data_only=True` と同様に、圧縮・ペイロード暗号化なしで MQTT ペイロードの `Buffer` をそのまま送受信する。省略時と `false` は v3。モードはインスタンスの作成時に固定し、生データの先頭が v3 マーカーでも全バイトを保持する。
+
+- 生データの `publish(payload)` は `Buffer` を受け取る。共通の呼び出しで第2引数を渡した場合も、MQTT ペイロードには `payload` だけを送る。
+- 生データの `read()` は `{ topic, timestampUs: null, payload }` を返す。`null` は v3 の送信時刻が存在しないことを表す。終了時は戻り値全体が `null` になる。既存データに含まれる観測時刻の解釈はアプリケーションが担当する。
+- 両クラスで `clientId` を指定できる。省略時は MQTT クライアントが生成する。地図・DB の各プロセスで生データ用と v3 用の Reader を別々に起動する場合は、接続ごとに固有の ID と重複しないフィルターを設定する。
+
+| 受信モード | 購読フィルターと購読 ACL の例 |
+|---|---|
+| 生データ | `obs/v1/+/+/senml-json`、`obs/v1/+/+/senml-cbor` |
+| v3 | `obs/v1/+/+/sinetstream-v3` |
+
+同一ブローカーで、地図・DB の生データ用接続には生データ側の両フィルター、v3 用接続には v3 側のフィルターで購読を許可する。送信元の資格情報には、対応する形式の具体的な送信先トピックへの publish を許可する。トピック末尾と SenML の扱いはアプリケーション側で決める。[README の設定例](../README.md#生ペイロードと-v3-を同時に受信する)
 
 ## 合格条件
 
@@ -106,10 +121,12 @@ npm ci
 npm run test:interop:mqtt
 ```
 
-両方向とも QoS 1 で送信し、トピック、epoch マイクロ秒の時刻、ペイロードの全バイトを基準データと照合する。
+両方向とも QoS 1 で送信する。v3 はトピック、epoch マイクロ秒の時刻、ペイロードの全バイトを照合する。生ペイロード互換モードは JSON、CBOR、空データ、NUL・非 UTF-8、v3 マーカーで始まるバイト列のトピックと全バイトを照合する。Python Reader の MQTT 生データ時刻は参照版で `0`、Node.js Reader は `null` を返す。
 
 - `npm run test:interop:mqtt-writer` は公式 Python `MessageReader` の購読を待ち、Node.js `MessageWriter` が送る7件を照合する。
 - `npm run test:interop:mqtt-reader` は公式 Python `MessageWriter` が送る先頭6件を独立した2つの Node.js `MessageReader` で照合する。片方を閉じた後は、残る Reader で最後の1件を照合する。Python 側では `Decimal` でマイクロ秒を秒に変換する。
+
+`npm test` の混在試験では同一ブローカー上で生 JSON・生 CBOR・v3 を交互に送り、各 Reader の受信列と v3 の破損通知を確認する。MicroPython の採取データを使う #8 の再生試験でも、地図相当と DB 相当のそれぞれを生データ用・v3 用の Reader で構成する。[受け入れ試験](micropython-acceptance.md)
 
 README の最小送受信例は `npm test` で検証する。試験は隔離した Aedes に対して実際のサンプルを実行し、受信結果の JSON を照合する。[最小送受信例](../README.md#mqtt-の最小送受信例)
 

@@ -6,13 +6,15 @@ const { promisify } = require('node:util');
 const { MessageReader } = require('sinetstream-nodejs');
 const { startTestBroker } = require('./mqtt-test-broker.cjs');
 const vectors = require('../test/fixtures/v3-python.json');
+const rawVectors = require('../test/fixtures/mqtt-user-data-only.json');
 
 const execFileAsync = promisify(execFile);
 const topic = 'test/v3/python-writer';
 
-function writeWithPython(port, messages, t) {
+function writeWithPython(port, messages, t, userDataOnly = false) {
   const publishing = execFileAsync('python3', [
     join(__dirname, 'write-v3-mqtt.py'), `127.0.0.1:${port}`, topic, JSON.stringify(messages),
+    ...(userDataOnly ? ['--user-data-only'] : []),
   ], { signal: t.signal, timeout: 10_000 });
   const exited = new Promise(resolve => publishing.child.once('close', resolve));
   t.after(() => exited);
@@ -23,7 +25,7 @@ async function verify(reader, messages) {
   for (const { timestampUs, payloadHex } of messages) {
     assert.deepStrictEqual(await reader.read(), {
       topic,
-      timestampUs: BigInt(timestampUs),
+      timestampUs: timestampUs === undefined ? null : BigInt(timestampUs),
       payload: Buffer.from(payloadHex, 'hex'),
     });
   }
@@ -47,4 +49,14 @@ test('official Python MessageWriter reaches two independent Node.js Readers', { 
   await writeWithPython(port, remaining, t);
   await verify(secondary, remaining);
   assert.strictEqual(await primary.read(), null);
+});
+
+test('official Python MessageWriter interoperates with the Node.js raw Reader', { timeout: 20_000 }, async t => {
+  const { url, port, close } = await startTestBroker();
+  t.after(close);
+  const reader = new MessageReader({ brokerUrl: url, topics: topic, userDataOnly: true });
+  t.after(() => reader.close());
+  await reader.connect();
+  await writeWithPython(port, rawVectors, t, true);
+  await verify(reader, rawVectors);
 });

@@ -105,6 +105,35 @@ receive().catch(console.error);
 
 再接続、受信キュー、エラー通知の挙動は互換仕様に記載しています。[MQTT Reader](docs/compatibility.md#mqtt-reader)
 
+## 生ペイロードと v3 を同時に受信する
+
+既存の生 JSON・CBOR と v3 を同じブローカーで扱う場合は、別々の購読と Client ID を使います。DB 側でも同じ組み合わせを、DB 用の固有 ID で起動します。
+
+```js
+const { MessageReader } = require('sinetstream-nodejs');
+const brokerUrl = 'mqtts://broker.example.invalid:8883';
+
+const mapRaw = new MessageReader({
+  brokerUrl,
+  clientId: 'map-raw',
+  topics: ['obs/v1/+/+/senml-json', 'obs/v1/+/+/senml-cbor'],
+  userDataOnly: true,
+});
+const mapV3 = new MessageReader({
+  brokerUrl,
+  clientId: 'map-v3',
+  topics: 'obs/v1/+/+/sinetstream-v3',
+});
+```
+
+生データ用 Reader の `timestampUs` は `null` です。生データを送る場合は `MessageWriter` にも `userDataOnly: true` を指定し、`publish(payload)` に `Buffer` を渡します。購読・送信 ACL の例は互換仕様に記載しています。[生ペイロード互換モード](docs/compatibility.md#生ペイロード互換モード)
+
+`npm ci` の後、次のコマンドで、生 JSON・CBOR と v3 の混在をローカルの Aedes で再現できます。
+
+```bash
+node --test test/mqtt-user-data-only.test.cjs
+```
+
 ## 初版の計画
 
 | 項目 | 目標 |

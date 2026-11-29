@@ -1,5 +1,4 @@
 const assert = require('node:assert/strict');
-const { once } = require('node:events');
 const test = require('node:test');
 const mqtt = require('mqtt');
 const { MessageReader } = require('sinetstream-nodejs');
@@ -17,44 +16,47 @@ for (const closedSide of ['map', 'database']) {
   test(`captured MicroPython packets and legacy traffic continue with ${closedSide} offline`, { timeout: 10_000 }, async t => {
     const { url, close } = await startTestBroker();
     t.after(close);
-    const options = { brokerUrl: url, topics: 'acceptance/v3/+' };
-    const readers = { map: new MessageReader(options), database: new MessageReader(options) };
-    const closedReader = readers[closedSide];
-    const activeReader = closedSide === 'map' ? readers.database : readers.map;
     const errors = [];
-    for (const reader of Object.values(readers)) {
-      t.after(() => reader.close());
-      reader.on('messageError', event => errors.push(event));
+    function reader(clientId, topics, userDataOnly) {
+      const instance = new MessageReader({ brokerUrl: url, clientId, topics, userDataOnly });
+      t.after(() => instance.close());
+      instance.on('messageError', event => errors.push(event));
+      return instance;
     }
-    const rawClient = await mqtt.connectAsync(url, { connectTimeout: 3_000, reconnectPeriod: 0 }, false);
-    t.after(() => rawClient.endAsync(true));
-    await rawClient.subscribeAsync(legacyTopic, { qos: 1 });
-    await Promise.all(Object.values(readers).map(reader => reader.connect()));
+    const sides = ['map', 'database'].map(name => ({
+      name,
+      v3: reader(`${name}-v3`, 'acceptance/v3/+', false),
+      raw: reader(`${name}-raw`, 'acceptance/raw/+', true),
+    }));
+    const closed = sides.find(side => side.name === closedSide);
+    const active = sides.find(side => side.name !== closedSide);
+    const readers = sides.flatMap(({ v3, raw }) => [v3, raw]);
+    const replayClient = await mqtt.connectAsync(url, { connectTimeout: 3_000, reconnectPeriod: 0 }, false);
+    t.after(() => replayClient.endAsync(true));
+    await Promise.all(readers.map(instance => instance.connect()));
 
-    async function publishLegacy() {
-      const received = once(rawClient, 'message', { signal: t.signal });
-      const [[topic, payload]] = await Promise.all([
-        received, rawClient.publishAsync(legacyTopic, legacyPayload, { qos: 1 }),
-      ]);
-      assert.strictEqual(topic, legacyTopic);
-      assert.deepStrictEqual(payload, legacyPayload);
+    async function publishLegacy(destinations) {
+      await replayClient.publishAsync(legacyTopic, legacyPayload, { qos: 1 });
+      const messages = await Promise.all(destinations.map(({ raw }) => raw.read()));
+      for (const message of messages) {
+        assert.deepStrictEqual(message, { topic: legacyTopic, timestampUs: null, payload: legacyPayload });
+      }
     }
 
     for (const vector of vectors.slice(0, -1)) {
-      await rawClient.publishAsync(vector.topic, Buffer.from(vector.wireHex, 'hex'), { qos: 1 });
-      await publishLegacy();
-      const [map, database] = await Promise.all([readers.map.read(), readers.database.read()]);
-      const expected = expectedMessage(vector);
-      assert.deepStrictEqual(map, expected, vector.id);
-      assert.deepStrictEqual(database, expected, vector.id);
+      await replayClient.publishAsync(vector.topic, Buffer.from(vector.wireHex, 'hex'), { qos: 1 });
+      await publishLegacy(sides);
+      for (const { v3 } of sides) {
+        assert.deepStrictEqual(await v3.read(), expectedMessage(vector), vector.id);
+      }
     }
 
-    await closedReader.close();
+    await Promise.all([closed.raw.close(), closed.v3.close()]);
     const last = vectors.at(-1);
-    await rawClient.publishAsync(last.topic, Buffer.from(last.wireHex, 'hex'), { qos: 1 });
-    await publishLegacy();
-    assert.deepStrictEqual(await activeReader.read(), expectedMessage(last), last.id);
-    assert.strictEqual(await closedReader.read(), null);
+    await replayClient.publishAsync(last.topic, Buffer.from(last.wireHex, 'hex'), { qos: 1 });
+    await publishLegacy([active]);
+    assert.deepStrictEqual(await active.v3.read(), expectedMessage(last), last.id);
+    assert.deepStrictEqual(await Promise.all([closed.raw.read(), closed.v3.read()]), [null, null]);
     assert.deepStrictEqual(errors, []);
   });
 }

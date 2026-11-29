@@ -56,7 +56,7 @@ cmp "$work/capture.json" test/fixtures/v3-micropython-unix.json
 node --test test/micropython-acceptance.test.cjs
 ```
 
-PR の CI は `npm test` で採取済みパケットの再生を実行する。再生試験は地図相当と DB 相当の独立した `MessageReader` を使う。生 SenML JSON は別フィルターの MQTT クライアントで同時に受け取り、パケットの時刻とバイト列、停止後の受信継続を確認する。
+PR の CI は `npm test` で採取済みパケットの再生を実行する。地図相当と DB 相当にはそれぞれ生データ用と v3 用の `MessageReader` を用意し、固有の Client ID と別フィルターで同時に購読する。v3 の時刻、生データの `timestampUs: null`、両形式の全バイトを確認する。地図または DB 相当の両 Reader を閉じた後は、残る系統で両形式の受信が続くことを確認する。[生ペイロード互換モード](compatibility.md#生ペイロード互換モード)
 
 ## Optimist と M5Stack での試験手順
 

@@ -1,0 +1,7 @@
+[
+  { "id": "json", "payloadHex": "5b7b226e223a226770732f6c6174222c2276223a33347d5d" },
+  { "id": "cbor", "payloadHex": "81a2616e676770732f6c617461761822" },
+  { "id": "binary", "payloadHex": "004180ffc328" },
+  { "id": "v3-marker", "payloadHex": "df0300000000c3011f9c0c91eb33664f0000" },
+  { "id": "empty", "payloadHex": "" }
+]

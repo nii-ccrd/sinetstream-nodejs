@@ -19,7 +19,7 @@ npm test
 npm install /path/to/sinetstream-nodejs-0.1.0.tgz
 ```
 
-CommonJS から v3 コーデックを使えます。コーデックは圧縮なし・ペイロード暗号化なしのパケットを扱います。MQTT の Reader / Writer は今後の実装予定です。
+CommonJS から v3 コーデックと MQTT の `MessageWriter` を使えます。コーデックは圧縮なし・ペイロード暗号化なしのパケットを扱います。Node.js の `MessageReader` は今後の実装予定です。
 
 ```js
 const { encode, decode } = require('sinetstream-nodejs');
@@ -27,6 +27,33 @@ const { encode, decode } = require('sinetstream-nodejs');
 const wire = encode(Buffer.from([0x41, 0x00, 0xff]), 1_700_000_000_123_456n);
 const { payload, timestampUs } = decode(wire);
 ```
+
+## MQTT での送信
+
+```js
+const { MessageWriter } = require('sinetstream-nodejs');
+
+async function send() {
+  const writer = new MessageWriter({
+    brokerUrl: 'mqtts://broker.example.invalid:8883',
+    topic: 'example/measurements',
+    username: 'writer',
+    password: process.env.MQTT_PASSWORD,
+    qos: 1,
+  });
+
+  try {
+    await writer.connect();
+    await writer.publish(Buffer.from([0x41, 0x00, 0xff]), 1_700_000_000_123_456n);
+  } finally {
+    await writer.close();
+  }
+}
+
+send().catch(console.error);
+```
+
+TLS の設定、QoS ごとの送信成功の意味、Promise の挙動は互換仕様に記載しています。[MQTT Writer](docs/compatibility.md#mqtt-writer)
 
 ## 初版の計画
 

@@ -1,0 +1,3 @@
+-r requirements.txt
+sinetstream-mqtt @ git+https://github.com/nii-gakunin-cloud/sinetstream.git@11649b25224a5c520780762936f2cff496a57ec9#subdirectory=python/plugins/broker/mqtt
+paho-mqtt==1.6.1
